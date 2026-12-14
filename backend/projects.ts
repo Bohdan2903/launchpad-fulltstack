@@ -25,7 +25,7 @@ function readBoard(project: number) {
   return {
     cards: all<Card>('SELECT * FROM cards WHERE project=? ORDER BY id', project),
     events: all<Event>(
-      'SELECT e.detail,e.created,u.email FROM events e JOIN users u ON e.actor=u.id WHERE project=? ORDER BY e.id DESC LIMIT 30',
+      'SELECT e.id,e.detail,e.created,u.email FROM events e JOIN users u ON e.actor=u.id WHERE project=? ORDER BY e.id DESC LIMIT 30',
       project
     ),
   }

@@ -193,8 +193,8 @@ function History({ events }: { events: Event[] }) {
     <details>
       <summary>История изменений</summary>
       <ul>
-        {events.map(({ detail, email, created }, index) => (
-          <li key={index}>
+        {events.map(({ id, detail, email, created }) => (
+          <li key={id}>
             {detail} · {email} · {created} UTC
           </li>
         ))}

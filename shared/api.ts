@@ -9,6 +9,7 @@ export type Card = {
 }
 
 export type Event = {
+  id: number
   detail: string
   created: string
   email: string
