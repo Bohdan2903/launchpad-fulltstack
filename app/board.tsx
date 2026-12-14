@@ -1,40 +1,56 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { request } from './api-client.js'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
-const stages = ['В планах', 'В работе', 'Вышло']
-const sampleTitles = [
-  'Мобильная навигация',
-  'Поиск по команде',
-  'Личный кабинет',
-  'Дизайн-токены',
-  'Тёмная тема',
-  'Страница статуса',
-]
-const initialBoard = {
-  cards: sampleTitles.map((title, index) => ({ id: index + 1, title, stage: Math.floor(index / 2) })),
+import type { AccountResponse, BoardResponse, Card, Event, Project, ReportKeyResponse } from '../shared/api'
+import { STAGES, STARTER_CARDS, type Stage } from '../shared/board'
+import { ApiError, request } from './api-client'
+
+type Field = { name: string; label: string; type: 'text' | 'email' | 'password' }
+
+type DialogAction = {
+  title: string
+  fields: Field[]
+  run: (data: Record<string, string>) => Promise<void>
+}
+
+type Workspace = AccountResponse & { project: Project | undefined; board: BoardResponse }
+
+type Task = () => Promise<void>
+
+const emailField: Field = { name: 'email', label: 'Email', type: 'email' }
+const passwordField: Field = { name: 'password', label: 'Пароль (от 8 символов)', type: 'password' }
+
+/** Shown before sign-in so the landing page is never an empty grid. */
+const previewBoard: BoardResponse = {
+  cards: STARTER_CARDS.map((title, index) => ({
+    id: index + 1,
+    project: 0,
+    title,
+    stage: Math.floor(index / 2) as Stage,
+    version: 1,
+  })),
   events: [],
 }
-const emailField = ['email', 'Email', 'email']
-const passwordField = ['password', 'Пароль (от 8 символов)', 'password']
 
-function ActionDialog({ action, onClose }) {
-  const dialog = useRef(null)
+function ActionDialog({ action, onClose }: { action: DialogAction; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
 
   useEffect(() => {
     const element = dialog.current
+    if (!element) return
     if (!element.open) element.showModal()
+
     return () => {
       if (element.open) element.close()
     }
   }, [])
 
-  async function submit(event) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const data = Object.fromEntries(new FormData(event.currentTarget))
+    const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>
     setPending(true)
     setError('')
 
@@ -42,7 +58,7 @@ function ActionDialog({ action, onClose }) {
       await action.run(data)
       onClose()
     } catch (failure) {
-      setError(failure.message)
+      setError(failure instanceof Error ? failure.message : 'Не удалось выполнить действие.')
     } finally {
       setPending(false)
     }
@@ -59,7 +75,7 @@ function ActionDialog({ action, onClose }) {
     >
       <form onSubmit={submit}>
         <h2 id="action-title">{action.title}</h2>
-        {action.fields.map(([name, label, type]) => (
+        {action.fields.map(({ name, label, type }) => (
           <label key={name}>
             {label}
             <input name={name} type={type} required minLength={type === 'password' ? 8 : undefined} />
@@ -81,10 +97,17 @@ function ActionDialog({ action, onClose }) {
   )
 }
 
-function TaskColumns({ cards, editable, pending, onMove }) {
+type TaskColumnsProps = {
+  cards: Card[]
+  editable: boolean
+  pending: boolean
+  onMove: (card: Card, stage: Stage) => void
+}
+
+function TaskColumns({ cards, editable, pending, onMove }: TaskColumnsProps) {
   return (
     <div className="board">
-      {stages.map((stage, index) => {
+      {STAGES.map((stage, index) => {
         const group = cards.filter(card => card.stage === index)
 
         return (
@@ -102,9 +125,9 @@ function TaskColumns({ cards, editable, pending, onMove }) {
                     aria-label={'Статус задачи ' + card.title}
                     disabled={pending}
                     value={card.stage}
-                    onChange={event => onMove(card, Number(event.target.value))}
+                    onChange={event => onMove(card, Number(event.target.value) as Stage)}
                   >
-                    {stages.map((name, value) => (
+                    {STAGES.map((name, value) => (
                       <option key={name} value={value}>
                         {name}
                       </option>
@@ -121,12 +144,12 @@ function TaskColumns({ cards, editable, pending, onMove }) {
   )
 }
 
-function ReportPanel({ projectId, run }) {
+function ReportPanel({ projectId, run }: { projectId: number; run: (task: Task) => void }) {
   const [output, setOutput] = useState('')
 
-  async function change(action) {
-    await run(async () => {
-      const { key } = await request('projects/' + projectId + '/report-key', { action })
+  function change(action: 'issue' | 'revoke') {
+    run(async () => {
+      const { key } = await request<ReportKeyResponse>('projects/' + projectId + '/report-key', { action })
 
       setOutput(
         key
@@ -165,13 +188,13 @@ function ReportPanel({ projectId, run }) {
   )
 }
 
-function History({ events }) {
+function History({ events }: { events: Event[] }) {
   return (
     <details>
       <summary>История изменений</summary>
       <ul>
-        {events.map(({ detail, email, created }, index) => (
-          <li key={index}>
+        {events.map(({ id, detail, email, created }) => (
+          <li key={id}>
             {detail} · {email} · {created} UTC
           </li>
         ))}
@@ -181,25 +204,29 @@ function History({ events }) {
   )
 }
 
-async function loadWorkspace(preferredId, signal) {
-  let account
+async function loadWorkspace(preferredId?: number, signal?: AbortSignal): Promise<Workspace | null> {
+  let account: AccountResponse
 
   try {
-    account = await request('projects', undefined, signal)
+    account = await request<AccountResponse>('projects', undefined, signal)
   } catch (error) {
-    if (error.status === 401) return null
+    if (error instanceof ApiError && error.status === 401) return null
     throw error
   }
 
   const project = account.projects.find(item => item.id === preferredId) ?? account.projects[0]
-  const board = project ? await request('projects/' + project.id, undefined, signal) : { cards: [], events: [] }
+  const board = project
+    ? await request<BoardResponse>('projects/' + project.id, undefined, signal)
+    : { cards: [], events: [] }
 
   return { ...account, project, board }
 }
 
+const errorText = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback)
+
 export default function Board() {
-  const [workspace, setWorkspace] = useState(null)
-  const [action, setAction] = useState(null)
+  const [workspace, setWorkspace] = useState<Workspace | null>(null)
+  const [action, setAction] = useState<DialogAction | null>(null)
   const [notice, setNotice] = useState('')
   const [pending, setPending] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -213,8 +240,8 @@ export default function Board() {
       .then(result => {
         if (!controller.signal.aborted) setWorkspace(result)
       })
-      .catch(error => {
-        if (!controller.signal.aborted) setNotice(error.message)
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setNotice(errorText(error, 'Не удалось загрузить доску.'))
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
@@ -223,27 +250,25 @@ export default function Board() {
     return () => controller.abort()
   }, [])
 
-  async function sync(preferredId) {
+  async function sync(preferredId?: number) {
     setWorkspace(await loadWorkspace(preferredId))
   }
 
-  async function run(task) {
+  function run(task: Task) {
     if (working.current) return
     working.current = true
     setPending(true)
     setNotice('')
 
-    try {
-      await task()
-    } catch (error) {
-      setNotice(error.message)
-    } finally {
-      working.current = false
-      setPending(false)
-    }
+    task()
+      .catch((error: unknown) => setNotice(errorText(error, 'Не удалось выполнить действие.')))
+      .finally(() => {
+        working.current = false
+        setPending(false)
+      })
   }
 
-  function auth(mode) {
+  function auth(mode: 'login' | 'register') {
     setAction({
       title: mode === 'login' ? 'Вход' : 'Регистрация',
       fields: [emailField, passwordField],
@@ -257,31 +282,35 @@ export default function Board() {
   function addProject() {
     setAction({
       title: 'Новый проект',
-      fields: [['name', 'Название', 'text']],
+      fields: [{ name: 'name', label: 'Название', type: 'text' }],
       run: async data => {
-        const { id } = await request('projects', data)
+        const { id } = await request<{ id: number }>('projects', data)
         await sync(id)
       },
     })
   }
 
-  function addItem(resource, title, field) {
+  function addItem(resource: 'cards' | 'members', title: string, field: Field) {
     setAction({
       title,
       fields: [field],
       run: async data => {
+        if (!project) return
+
         await request('projects/' + project.id + '/' + resource, data)
         await sync(project.id)
       },
     })
   }
 
-  function move(card, stage) {
+  function move(card: Card, stage: Stage) {
+    if (!project) return
+
     run(async () => {
       try {
         await request('projects/' + project.id + '/cards/' + card.id, { stage, version: card.version })
       } catch (error) {
-        if (error.status === 409) await sync(project.id)
+        if (error instanceof ApiError && error.status === 409) await sync(project.id)
         throw error
       }
 
@@ -364,11 +393,11 @@ export default function Board() {
                   <button
                     disabled={pending}
                     onClick={() =>
-                      addItem('members', 'Добавить в команду', [
-                        'email',
-                        'Email зарегистрированного участника',
-                        'email',
-                      ])
+                      addItem('members', 'Добавить в команду', {
+                        name: 'email',
+                        label: 'Email зарегистрированного участника',
+                        type: 'email',
+                      })
                     }
                   >
                     Добавить участника
@@ -378,7 +407,9 @@ export default function Board() {
                   <button
                     className="primary"
                     disabled={pending}
-                    onClick={() => addItem('cards', 'Новая задача', ['title', 'Название задачи', 'text'])}
+                    onClick={() =>
+                      addItem('cards', 'Новая задача', { name: 'title', label: 'Название задачи', type: 'text' })
+                    }
                   >
                     + Задача
                   </button>
@@ -406,14 +437,14 @@ export default function Board() {
             <p>Создайте первый проект, чтобы добавить задачи.</p>
           ) : (
             <TaskColumns
-              cards={(workspace?.board ?? initialBoard).cards}
+              cards={(workspace?.board ?? previewBoard).cards}
               editable={Boolean(project)}
               pending={pending}
               onMove={move}
             />
           )}
           {project?.role === 'owner' && <ReportPanel key={'report-' + project.id} projectId={project.id} run={run} />}
-          {project && <History key={'history-' + project.id} events={workspace.board.events} />}
+          {workspace && project && <History key={'history-' + project.id} events={workspace.board.events} />}
         </div>
         {action && <ActionDialog action={action} onClose={() => setAction(null)} />}
         <div id="notice" role="status">

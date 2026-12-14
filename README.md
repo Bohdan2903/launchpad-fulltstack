@@ -1,6 +1,6 @@
 # Launchpad
 
-Доска релизов: Next.js App Router и React в браузере, отдельный Node.js API и SQLite.
+Доска релизов: Next.js App Router и React в браузере, отдельный Node.js API и SQLite. Весь код на TypeScript; бэкенд выполняется без сборки — Node.js 24 снимает типы на лету.
 
 ## Запуск
 
@@ -12,20 +12,21 @@
 
 ## Код
 
-- `app/page.jsx`, `app/board.jsx` — страница и React-компоненты доски.
-- `app/api-client.js` — запросы из браузера на тот же адрес, с которого открыта страница.
-- `next.config.mjs` — Next.js направляет `/api/*` на Node.js за кадром, включая cookies.
-- `backend/server.js` — HTTP и маршрутизация.
-- `backend/auth.js`, `projects.js`, `reports.js` — сессии, проекты и отчёты.
-- `backend/database.js` и `backend/migrations.js` — SQLite и миграции. При обычном запуске используется `data/launch.db`. Схема обновляется при запуске без переноса файла.
+- `shared/board.ts`, `shared/api.ts` — общий контракт: стадии доски и типы ответов API. Один источник правды для сервера и браузера, поэтому расхождение между ними ловится при проверке типов.
+- `app/page.tsx`, `app/board.tsx` — страница и React-компоненты доски.
+- `app/api-client.ts` — запросы из браузера на тот же адрес, с которого открыта страница. `request<T>()` возвращает типы из `shared/api.ts`.
+- `next.config.ts` — Next.js направляет `/api/*` на Node.js за кадром, включая cookies.
+- `backend/server.ts` — HTTP и маршрутизация, `backend/context.ts` — форма контекста запроса.
+- `backend/auth.ts`, `projects.ts`, `reports.ts` — сессии, проекты и отчёты.
+- `backend/database.ts` и `backend/migrations.ts` — SQLite и миграции. При обычном запуске используется `data/launch.db`. Схема обновляется при запуске без переноса файла. `transaction()` вкладывается через `SAVEPOINT`, поэтому вспомогательную операцию можно вызвать и отдельно, и внутри большей.
+- `backend/rate-limit.ts` — ограничение частоты для `/api/login`, `/api/register` и `/api/demo`: 20 попыток за 5 минут на клиента (`LAUNCHPAD_AUTH_LIMIT`). Счётчик живёт в памяти процесса, поэтому при нескольких экземплярах нужен общий счётчик.
 - В production cookie автоматически получает флаг `Secure`; для локального HTTPS можно задать `LAUNCHPAD_SECURE_COOKIE=1`. Не отключай защиту cookie на публичном HTTPS-сайте.
 - Публичный запуск требует постоянного хранилища для SQLite: укажи `DB_PATH` на файл в persistent volume либо замени SQLite на управляемую БД. Временная файловая система хостинга может потерять данные после перезапуска.
-- Перед публичным запуском настрой ограничения частоты входа и создания демо.
-- `scripts/run-next.js` — запускает API на loopback (3142) и Next.js (3000).
+- `scripts/run-next.ts` — запускает API на loopback (3142) и Next.js (3000).
 - `npm run demo:mongo` — отдельный пример; доска на MongoDB не переключается.
 
 Порты можно задать через `LAUNCHPAD_WEB_PORT` и `LAUNCHPAD_API_PORT`; внешний порт платформы (`PORT`) имеет приоритет для веб-сервера. Если меняешь порт API для production, укажи то же значение при сборке и запуске. Для разработки достаточно перезапуска.
 
 ## Проверки
 
-`npm run format:check`, `npm run lint`, `npm test`.
+`npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`. Те же шаги плюс `npm run build` выполняет GitHub Actions — `.github/workflows/ci.yml`.

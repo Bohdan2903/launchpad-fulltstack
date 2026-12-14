@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
-import { MongoClient } from 'mongodb'
+import { MongoClient, type ObjectId } from 'mongodb'
 import { MongoMemoryServer } from 'mongodb-memory-server-core'
+
+type ChecklistItem = { title: string; done: boolean }
+
+type ReleaseNote = {
+  _id: ObjectId
+  projectId: ObjectId
+  title: string
+  status: 'draft' | 'in_review' | 'published'
+  checklist: ChecklistItem[]
+}
+
+type Project = { _id: ObjectId; name: string }
 
 const configuredUri = process.env.MONGODB_URI
 const temporaryServer = configuredUri
@@ -12,7 +24,7 @@ const temporaryServer = configuredUri
     })
 
 try {
-  const client = new MongoClient(configuredUri ?? temporaryServer.getUri(), { serverSelectionTimeoutMS: 5000 })
+  const client = new MongoClient(configuredUri ?? temporaryServer!.getUri(), { serverSelectionTimeoutMS: 5000 })
 
   try {
     await client.connect()
@@ -20,8 +32,8 @@ try {
     const db = client.db('launchpad_mongo_demo')
     await db.command({ ping: 1 })
 
-    const projects = db.collection('projects')
-    const releaseNotes = db.collection('release_notes')
+    const projects = db.collection<Omit<Project, '_id'>>('projects')
+    const releaseNotes = db.collection<Omit<ReleaseNote, '_id'>>('release_notes')
 
     const { insertedId: projectId } = await projects.insertOne({ name: 'Orbital Studio (Mongo demo)' })
     const { insertedId: noteId } = await releaseNotes.insertOne({
