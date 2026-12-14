@@ -31,6 +31,7 @@ test('Handles JSON content types and returns a consistent cookie lifecycle', asy
   const missingRoute = await fetch(origin + '/outside')
   assert.equal(missingRoute.status, 404)
   assert.deepEqual(await missingRoute.json(), { error: 'Не найдено' })
+  assert.equal(missingRoute.headers.get('x-content-type-options'), 'nosniff')
 
   const wrongType = await fetch(base + 'demo', {
     method: 'POST',
