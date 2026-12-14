@@ -1,21 +1,22 @@
 import { createServer } from 'node:http'
 
-import { authenticate, handleSignIn, logOut } from './auth.js'
-import { fail, HttpError, readJson, sendJson } from './http.js'
-import { handleProjects } from './projects.js'
-import { handleReport } from './reports.js'
+import { authenticate, handleSignIn, logOut } from './auth.ts'
+import type { RequestContext } from './context.ts'
+import { fail, HttpError, readJson, sendJson } from './http.ts'
+import { handleProjects } from './projects.ts'
+import { handleReport } from './reports.ts'
 
 export const server = createServer(async (req, res) => {
-  const json = (data, status) => sendJson(res, data, status)
+  const json: RequestContext['json'] = (data, status) => sendJson(res, data, status)
 
   try {
-    const path = new URL(req.url, 'http://localhost').pathname
-    const { method } = req
+    const path = new URL(req.url ?? '/', 'http://localhost').pathname
+    const method = req.method ?? 'GET'
 
     if (!path.startsWith('/api/')) fail(404, 'Не найдено')
 
     const body = method === 'POST' ? await readJson(req) : {}
-    const context = { req, res, method, path, body, json }
+    const context: RequestContext = { req, res, method, path, body, json }
 
     if (await handleSignIn(context)) return
     if (handleReport(context)) return
@@ -38,6 +39,8 @@ export const server = createServer(async (req, res) => {
       return
     }
 
-    json({ error: status === 500 ? 'Внутренняя ошибка сервера. Попробуйте позже.' : error.message }, status)
+    const message = status === 500 ? 'Внутренняя ошибка сервера. Попробуйте позже.' : (error as Error).message
+
+    json({ error: message }, status)
   }
 })

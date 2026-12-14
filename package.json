@@ -3,18 +3,19 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node --env-file-if-exists=.env scripts/run-next.js start",
-    "test": "node --test test.js tests/*.test.js",
-    "build:css": "tailwindcss -i ./theme.css -o ./public/style.css --minify",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "lint": "eslint .",
-    "demo:mongo": "node examples/mongo-demo.js",
-    "dev": "node --env-file-if-exists=.env scripts/run-next.js dev",
+    "dev": "node --env-file-if-exists=.env scripts/run-next.ts dev",
+    "start": "node --env-file-if-exists=.env scripts/run-next.ts start",
     "build": "next build",
     "prebuild": "npm run build:css",
     "predev": "npm run build:css",
-    "watch:css": "tailwindcss -i ./theme.css -o ./public/style.css --minify --watch"
+    "build:css": "tailwindcss -i ./theme.css -o ./public/style.css --minify",
+    "watch:css": "tailwindcss -i ./theme.css -o ./public/style.css --minify --watch",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node --test test.ts \"tests/*.test.ts\"",
+    "demo:mongo": "node examples/mongo-demo.ts"
   },
   "engines": {
     "node": ">=24"

@@ -1,4 +1,8 @@
-const migrations = [
+import type { DatabaseSync } from 'node:sqlite'
+
+type Migration = { version: number; sql: string }
+
+const migrations: Migration[] = [
   {
     version: 1,
     sql: `
@@ -19,13 +23,15 @@ CREATE INDEX IF NOT EXISTS events_project ON events(project,id);
   },
 ]
 
-export function migrate(db) {
+const latest = migrations.at(-1)?.version ?? 0
+
+export function migrate(db: DatabaseSync): void {
   db.exec('BEGIN IMMEDIATE')
 
   try {
-    const { user_version: current } = db.prepare('PRAGMA user_version').get()
+    const { user_version: current } = db.prepare('PRAGMA user_version').get() as { user_version: number }
 
-    if (current > migrations.at(-1).version) throw new Error('База создана более новой версией Launchpad')
+    if (current > latest) throw new Error('База создана более новой версией Launchpad')
 
     for (const { version, sql } of migrations) {
       if (version <= current) continue

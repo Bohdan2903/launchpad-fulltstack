@@ -1,4 +1,4 @@
-import Board from './board.jsx'
+import Board from './board'
 
 export default function Page() {
   return <Board />
