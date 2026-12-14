@@ -1,0 +1,38 @@
+# Dependencies
+/node_modules/
+/public/style.css
+
+# Next.js build output
+/.next/
+/out/
+
+# Local database and generated data
+/data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Local environment files; keep only the non-secret template
+.env*
+!.env.example
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Logs and test output
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+/coverage/
+
+# Local platform and OS files
+/.vercel/
+.DS_Store
+Thumbs.db
