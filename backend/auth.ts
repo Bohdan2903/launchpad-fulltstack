@@ -7,6 +7,7 @@ import type { RequestContext, SendJson, Session, SessionUser } from './context.t
 import { one, run, transaction } from './database.ts'
 import { fail, field } from './http.ts'
 import { makeProject } from './project-store.ts'
+import { clientKey, rateLimit } from './rate-limit.ts'
 import { createToken, digest, tokenPattern } from './tokens.ts'
 
 const scrypt = promisify(derive) as (password: string, salt: string, keylen: number) => Promise<Buffer>
@@ -16,6 +17,9 @@ const keyLength = 64
 const secure = process.env.NODE_ENV === 'production' || process.env.LAUNCHPAD_SECURE_COOKIE === '1' ? '; Secure' : ''
 const cookieOptions = 'HttpOnly; SameSite=Strict; Path=/' + secure
 const sessionCookie = /(?:^|;\s*)sid=([a-f0-9]{64})(?:;|$)/
+
+const attemptLimit = Number(process.env.LAUNCHPAD_AUTH_LIMIT || 20)
+const attemptWindowMs = 5 * 60 * 1000
 
 const entryPoints = ['/api/demo', '/api/register', '/api/login'] as const
 
@@ -78,8 +82,10 @@ function startSession(user: SessionUser, res: ServerResponse): void {
   res.setHeader('Set-Cookie', 'sid=' + token + '; ' + cookieOptions + '; Max-Age=' + sessionLifetime)
 }
 
-export async function handleSignIn({ method, path, body, res, json }: RequestContext): Promise<boolean> {
+export async function handleSignIn({ method, path, body, req, res, json }: RequestContext): Promise<boolean> {
   if (method !== 'POST' || !isEntryPoint(path)) return false
+
+  rateLimit('auth:' + clientKey(req), attemptLimit, attemptWindowMs)
 
   const demo = path === '/api/demo'
   const email = demo ? randomUUID() + '@demo.local' : field(body.email, 200).toLowerCase()
